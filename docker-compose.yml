@@ -1,0 +1,64 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: task_tracker
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - '5432:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d task_tracker']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - '6379:6379'
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - '3000:3000'
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/task_tracker?schema=public
+      JWT_ACCESS_SECRET: local-compose-access-secret-12345678901234567890
+      JWT_REFRESH_SECRET: local-compose-refresh-secret-1234567890123456789
+      JWT_ISSUER: team-task-tracker-api
+      JWT_AUDIENCE: team-task-tracker-clients
+      ACCESS_TOKEN_TTL_MINUTES: 15
+      REFRESH_TOKEN_TTL_DAYS: 7
+      REDIS_URL: redis://redis:6379
+      REDIS_CACHE_TTL_SECONDS: 90
+      SWAGGER_BASE_URL: http://localhost:3000
+      CORS_ORIGIN: http://localhost:3001,http://localhost:3000
+      REQUEST_BODY_LIMIT: 100kb
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        PUBLIC_API_BASE_URL: http://localhost:3000
+    depends_on:
+      - api
+    ports:
+      - '3001:80'
+
+volumes:
+  postgres_data:
